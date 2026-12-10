@@ -130,14 +130,34 @@ class TestHandyController(unittest.TestCase):
         """Test device connection"""
         mock_response = MagicMock()
         mock_response.status_code = 200
-        mock_response.json.return_value = {'id': 'device_123', 'fw_version': '1.0'}
-        mock_response.text = '{"id": "device_123"}'
+        mock_response.json.return_value = {'connected': True}
+        mock_response.text = '{"connected": true}'
         mock_request.return_value = mock_response
 
         controller = HandyController(connection_key='test_key')
         result = controller.connect()
         self.assertTrue(result)
         self.assertTrue(controller.is_connected())
+
+    @patch('thehandy.client.requests.Session.request')
+    def test_connect_device_offline(self, mock_request):
+        """Test connection fails when the API reports the device offline"""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {'connected': False}
+        mock_response.text = '{"connected": false}'
+        mock_request.return_value = mock_response
+
+        controller = HandyController(connection_key='test_key')
+        with self.assertRaises(HandyConnectionError):
+            controller.connect()
+        self.assertFalse(controller.is_connected())
+
+    def test_max_retries_configured(self):
+        """Test the session's HTTPS adapter uses MAX_RETRIES"""
+        controller = HandyController(connection_key='test_key')
+        adapter = controller.session.get_adapter('https://www.handyfeeling.com')
+        self.assertEqual(adapter.max_retries.total, controller.config.MAX_RETRIES)
 
     @patch('thehandy.client.requests.Session.close')
     def test_disconnect(self, mock_close):
