@@ -2,6 +2,7 @@
 Main API client for The Handy Controller
 """
 
+import time
 import requests
 import logging
 from typing import Dict, Any, Optional
@@ -38,6 +39,9 @@ class HandyController:
         self.session = requests.Session()
         self._is_connected = False
         self._device_info = None
+        self._server_time_offset: Optional[int] = None
+        self._script_position_ms = 0
+        self._script_started_at: Optional[int] = None
 
     def _get_headers(self) -> Dict[str, str]:
         """Get request headers with authentication"""
@@ -192,41 +196,130 @@ class HandyController:
         max_pos = min(100, center + half)
         return self.set_stroke(min_pos, max_pos)
 
-    def play_script(self, script_id: str) -> Dict[str, Any]:
+    # ------------------------------------------------------------------
+    # Script playback (HSSP: Handy Synchronized Script Protocol, API v2)
+    #
+    # API v2 has no script library, so there is nothing to list. A script
+    # is a funscript (or CSV) hosted at a public URL. The device downloads
+    # it during /hssp/setup, then /hssp/play starts it at a given point in
+    # time, synchronised to the Handy server clock.
+    # ------------------------------------------------------------------
+
+    MODE_HAMP = 0
+    MODE_HSSP = 1
+
+    def get_server_time(self) -> int:
+        """Return the Handy server time in milliseconds (v2: GET /servertime)."""
+        return int(self._make_request("GET", "/servertime")["serverTime"])
+
+    def sync_server_time(self, samples: int = 5) -> int:
         """
-        Play a script on the device
+        Estimate the offset between the local clock and the Handy server clock.
+
+        Uses the average of several round trips, assuming the server time is
+        sampled halfway through each request.
+
+        Returns:
+            Offset in milliseconds (server time minus local time)
+        """
+        if samples < 1:
+            raise ValueError("samples must be at least 1")
+        offsets = []
+        for _ in range(samples):
+            sent = self._now_ms()
+            server_time = self.get_server_time()
+            received = self._now_ms()
+            offsets.append(server_time + (received - sent) / 2 - received)
+        self._server_time_offset = round(sum(offsets) / len(offsets))
+        return self._server_time_offset
+
+    def estimated_server_time(self) -> int:
+        """Current server time estimated from the local clock and the synced offset."""
+        if self._server_time_offset is None:
+            self.sync_server_time()
+        return self._now_ms() + self._server_time_offset
+
+    def setup_script(self, url: str, sha256: Optional[str] = None) -> Dict[str, Any]:
+        """
+        Load a script onto the device (v2: PUT /mode, then PUT /hssp/setup)
 
         Args:
-            script_id: ID of the script to play
+            url: Public URL of a funscript or CSV script
+            sha256: Optional SHA-256 of the script, lets the device skip a
+                download it already has cached
+
+        Returns:
+            Response data from /hssp/setup
+        """
+        if not url or not url.startswith(("http://", "https://")):
+            raise ValueError("Script URL must be an http(s) URL")
+        self._make_request("PUT", "/mode", data={"mode": self.MODE_HSSP})
+        data: Dict[str, Any] = {"url": url}
+        if sha256:
+            data["sha256"] = sha256
+        result = self._make_request("PUT", "/hssp/setup", data=data)
+        self._script_position_ms = 0
+        self._script_started_at = None
+        return result
+
+    def play_script(self, start_time: int = 0) -> Dict[str, Any]:
+        """
+        Start the loaded script (v2: PUT /hssp/play)
+
+        Args:
+            start_time: Position in the script to start from, in milliseconds
 
         Returns:
             Response data
         """
-        return self._make_request("POST", f"/scripts/{script_id}/play")
+        if start_time < 0:
+            raise ValueError("start_time must be 0 or more")
+        result = self._make_request(
+            "PUT",
+            "/hssp/play",
+            data={
+                "estimatedServerTime": self.estimated_server_time(),
+                "startTime": int(start_time),
+            },
+        )
+        self._script_position_ms = int(start_time)
+        self._script_started_at = self._now_ms()
+        return result
+
+    def stop_script(self) -> Dict[str, Any]:
+        """Stop script playback and rewind to the start (v2: PUT /hssp/stop)"""
+        result = self._make_request("PUT", "/hssp/stop")
+        self._script_position_ms = 0
+        self._script_started_at = None
+        return result
 
     def pause_script(self) -> Dict[str, Any]:
         """
-        Pause current script
+        Pause the script.
 
-        Returns:
-            Response data
+        API v2 has no pause endpoint, so this stops playback and remembers the
+        current position so that resume_script() can continue from there.
         """
-        return self._make_request("POST", "/scripts/pause")
+        position = self.get_script_position()
+        result = self._make_request("PUT", "/hssp/stop")
+        self._script_position_ms = position
+        self._script_started_at = None
+        return result
 
     def resume_script(self) -> Dict[str, Any]:
-        """
-        Resume paused script
+        """Resume the script from where pause_script() stopped it."""
+        return self.play_script(self._script_position_ms)
 
-        Returns:
-            Response data
-        """
-        return self._make_request("POST", "/scripts/resume")
+    def get_script_position(self) -> int:
+        """Locally tracked script position in milliseconds."""
+        if self._script_started_at is None:
+            return self._script_position_ms
+        return self._script_position_ms + (self._now_ms() - self._script_started_at)
 
-    def get_scripts(self) -> Dict[str, Any]:
-        """
-        Get list of available scripts
+    def get_script_state(self) -> Dict[str, Any]:
+        """Get the HSSP state reported by the device (v2: GET /hssp/state)"""
+        return self._make_request("GET", "/hssp/state")
 
-        Returns:
-            List of scripts
-        """
-        return self._make_request("GET", "/scripts")
+    @staticmethod
+    def _now_ms() -> int:
+        return int(time.time() * 1000)
