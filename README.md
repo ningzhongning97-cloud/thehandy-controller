@@ -56,8 +56,8 @@ cp .env.example .env
 编辑 `.env` 文件：
 
 ```ini
-# The Handy API 配置
-HANDY_API_URL=https://www.handyfeeling.com/api/v1
+# The Handy API 配置 (v2)
+HANDY_API_URL=https://www.handyfeeling.com/api/handy/v2
 HANDY_CONNECTION_KEY=your_connection_key_here
 
 # 请求配置
@@ -70,7 +70,18 @@ HANDY_DEVICE_ID=your_device_id
 # 日志配置
 HANDY_LOG_LEVEL=INFO
 HANDY_LOG_FILE=thehandy.log
+
+# AI 语音控制器 (仅 app/ 需要)
+OPENROUTER_API_KEY=your_openrouter_api_key_here
+ELEVENLABS_API_KEY=your_elevenlabs_api_key_here
 ```
+
+| 变量 | 用途 | 是否必需 |
+|------|------|----------|
+| `HANDY_CONNECTION_KEY` | The Handy 设备的 Connection Key | 使用设备时必需 |
+| `HANDY_API_URL` | The Handy API 地址，默认 v2: `https://www.handyfeeling.com/api/handy/v2` | 可选 |
+| `OPENROUTER_API_KEY` | AI 语音控制器的对话模型 ([OpenRouter](https://openrouter.ai/keys)) | 运行 `app/` 时必需 |
+| `ELEVENLABS_API_KEY` | AI 语音控制器的语音合成 ([ElevenLabs](https://elevenlabs.io)) | 使用 `/tts` 时必需 |
 
 **重要：** 获取你的 Connection Key
 1. 访问 https://www.handyfeeling.com
@@ -162,6 +173,42 @@ controller.pause_script()
 controller.resume_script()
 ```
 
+## 🎙️ AI 语音控制器 (app/)
+
+`app/` 是一个基于 FastAPI 的 Web 服务，带有浏览器界面。它通过 OpenRouter 调用对话模型 (`gryphe/mythomax-l2-13b`)，根据对话内容控制设备，并可通过 ElevenLabs 将回复转为语音。
+
+> ⚠️ 本应用的角色设定包含成人内容，仅供 18 岁以上用户使用。
+
+### 运行
+
+```bash
+# 安装依赖 (包含 fastapi、uvicorn、openai)
+pip install -r requirements.txt
+
+# 配置环境变量 (至少填写 OPENROUTER_API_KEY；需要语音时填写 ELEVENLABS_API_KEY)
+cp .env.example .env
+
+# 在仓库根目录启动服务
+uvicorn app.main:app --reload --port 8000
+```
+
+然后在浏览器中打开 http://localhost:8000 ，在界面中输入 Connection Key 连接设备。没有连接设备时也可以只进行对话。
+
+### 接口
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `GET` | `/` | Web 界面 |
+| `POST` | `/connect` | 连接设备，请求体 `{"connection_key": "..."}` |
+| `GET` | `/status` | 设备连接状态 |
+| `POST` | `/chat` | 发送消息，请求体 `{"message": "..."}`，返回回复和设备动作 |
+| `POST` | `/set-persona` | 切换角色，请求体 `{"persona": "flame"}` |
+| `POST` | `/auto-tick` | 让 AI 主动发起下一轮回复 |
+| `POST` | `/tts` | 文本转语音，请求体 `{"text": "...", "persona": "flame"}`，返回 MP3 |
+| `POST` | `/stop` | 停止设备 |
+
+FastAPI 自动生成的接口文档位于 http://localhost:8000/docs 。
+
 ## 📚 示例
 
 项目包含了三个完整的使用示例：
@@ -233,6 +280,10 @@ except HandyException as e:
 
 ```
 thehandy-controller/
+├── app/
+│   ├── main.py              # FastAPI 服务 (AI 语音控制器)
+│   ├── ai_brain.py          # 对话与设备控制逻辑 (OpenRouter)
+│   └── static/index.html    # Web 界面
 ├── thehandy/
 │   ├── __init__.py          # 包初始化和导出
 │   ├── client.py            # 主 API 客户端
@@ -303,4 +354,4 @@ thehandy-controller/
 
 ---
 
-**最后更新**: 2026-05-02
+**最后更新**: 2026-12-10
