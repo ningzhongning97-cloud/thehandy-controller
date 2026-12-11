@@ -3,6 +3,8 @@ Main API client for The Handy Controller
 """
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 import logging
 from typing import Dict, Any, Optional
 from .config import get_config
@@ -36,6 +38,16 @@ class HandyController:
         self.base_url = self.config.API_BASE_URL
         self.timeout = self.config.REQUEST_TIMEOUT
         self.session = requests.Session()
+        # Retry transient network failures. urllib3 only retries idempotent
+        # methods by default, so POST commands are never sent twice.
+        retry = Retry(
+            total=self.config.MAX_RETRIES,
+            backoff_factor=0.3,
+            raise_on_status=False,
+        )
+        adapter = HTTPAdapter(max_retries=retry)
+        self.session.mount("https://", adapter)
+        self.session.mount("http://", adapter)
         self._is_connected = False
         self._device_info = None
 
