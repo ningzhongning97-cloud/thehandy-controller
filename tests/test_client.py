@@ -130,8 +130,8 @@ class TestHandyController(unittest.TestCase):
         """Test device connection"""
         mock_response = MagicMock()
         mock_response.status_code = 200
-        mock_response.json.return_value = {'id': 'device_123', 'fw_version': '1.0'}
-        mock_response.text = '{"id": "device_123"}'
+        mock_response.json.return_value = {'connected': True}
+        mock_response.text = '{"connected": true}'
         mock_request.return_value = mock_response
 
         controller = HandyController(connection_key='test_key')

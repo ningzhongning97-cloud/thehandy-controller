@@ -57,7 +57,7 @@ cp .env.example .env
 
 ```ini
 # The Handy API 配置
-HANDY_API_URL=https://www.handyfeeling.com/api/v1
+HANDY_API_URL=https://www.handyfeeling.com/api/handy/v2
 HANDY_CONNECTION_KEY=your_connection_key_here
 
 # 请求配置
@@ -146,21 +146,30 @@ controller.set_position(75)
 controller.stop()
 ```
 
-#### 脚本管理
+#### 脚本播放 (HSSP)
+
+Handy API v2 没有脚本库，也没有 `/scripts` 接口。脚本 (funscript 或 CSV) 需要放在一个公开的 URL 上，设备会自己下载。
 
 ```python
-# 获取可用脚本列表
-scripts = controller.get_scripts()
+# 加载脚本 (切换到 HSSP 模式并让设备下载脚本)
+controller.setup_script('https://example.com/video.funscript')
 
-# 播放脚本
-controller.play_script('script_id')
+# 从头播放，或从指定毫秒位置开始
+controller.play_script()
+controller.play_script(start_time=30000)
 
-# 暂停脚本
+# 暂停 / 恢复 (v2 没有暂停接口，客户端会记住位置后重新播放)
 controller.pause_script()
-
-# 恢复脚本
 controller.resume_script()
+
+# 停止并回到开头
+controller.stop_script()
+
+# 查询设备的 HSSP 状态
+controller.get_script_state()
 ```
+
+播放前会自动通过 `GET /servertime` 同步服务器时间，也可以手动调用 `controller.sync_server_time()`。
 
 ## 📚 示例
 
