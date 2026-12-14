@@ -23,21 +23,11 @@ def main():
         controller.connect()
         print("✓ Connected successfully!\n")
 
-        # Get available scripts
-        print("[2] Fetching available scripts...")
+        # Play a script (HSSP). The URL must point to a publicly reachable .funscript or .csv file.
+        script_url = "https://example.com/your_script.funscript"  # Replace with a real script URL
+        print(f"[2] Playing script from '{script_url}'...")
         try:
-            scripts = controller.get_scripts()
-            print(f"Available scripts: {scripts}")
-            print()
-        except Exception as e:
-            print(f"Note: Could not fetch scripts: {e}")
-            print("Continuing with demo...\n")
-
-        # Play a script (example with script ID)
-        script_id = "sample_script_1"  # Replace with actual script ID
-        print(f"[3] Playing script '{script_id}'...")
-        try:
-            result = controller.play_script(script_id)
+            result = controller.play_script(script_url)
             print(f"✓ Script started: {result}")
             print()
 

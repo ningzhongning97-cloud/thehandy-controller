@@ -47,21 +47,13 @@ def main():
         print("✓ Position set successfully!\n")
         time.sleep(1)
 
-        # Get available scripts
-        print("[6] Getting available scripts...")
-        try:
-            scripts = controller.get_scripts()
-            print(f"Available scripts: {scripts}\n")
-        except Exception as e:
-            print(f"Could not fetch scripts: {e}\n")
-
         # Stop device
-        print("[7] Stopping device...")
+        print("[6] Stopping device...")
         controller.stop()
         print("✓ Device stopped!\n")
 
         # Disconnect
-        print("[8] Disconnecting...")
+        print("[7] Disconnecting...")
         controller.disconnect()
         print("✓ Disconnected successfully!\n")
 

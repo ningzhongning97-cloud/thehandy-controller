@@ -57,8 +57,9 @@ cp .env.example .env
 
 ```ini
 # The Handy API 配置
-HANDY_API_URL=https://www.handyfeeling.com/api/v1
+HANDY_API_URL=https://www.handyfeeling.com/api/handy-rest/v3
 HANDY_CONNECTION_KEY=your_connection_key_here
+HANDY_APP_ID=your_application_id_here
 
 # 请求配置
 HANDY_REQUEST_TIMEOUT=10
@@ -77,6 +78,12 @@ HANDY_LOG_FILE=thehandy.log
 2. 注册或登录你的账户
 3. 在设备设置中找到 Connection Key
 4. 复制 Connection Key 到 `.env` 文件
+
+**重要：** 获取 Handy API v3 的 Application ID（固件 4.x 必须使用 API v3）
+1. 访问 https://user.handyfeeling.com 注册或登录开发者账户
+2. 创建一个应用（Application），复制它的 Application ID
+3. 填到 `.env` 文件的 `HANDY_APP_ID`
+4. 固件 3.x 的设备需要先在 Handy App 里升级到 4.x，API v3 不支持旧固件
 
 ## 💻 使用方法
 
@@ -149,11 +156,8 @@ controller.stop()
 #### 脚本管理
 
 ```python
-# 获取可用脚本列表
-scripts = controller.get_scripts()
-
-# 播放脚本
-controller.play_script('script_id')
+# 播放脚本（HSSP）：传入可公开访问的 .funscript / .csv 链接
+controller.play_script('https://example.com/your_script.funscript')
 
 # 暂停脚本
 controller.pause_script()
